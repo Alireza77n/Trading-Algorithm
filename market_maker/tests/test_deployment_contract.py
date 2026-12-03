@@ -91,6 +91,8 @@ def _rendered_compose(extra_env=None) -> dict:
             "compose",
             "-p",
             "limit-order-book",
+            "--profile",
+            "paper",
             "-f",
             "deploy/docker-compose.production.yml",
             "--env-file",
