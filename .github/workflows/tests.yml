@@ -22,7 +22,7 @@ jobs:
           LOB_DISABLE_DOTENV: '1'
         run: |
           set -o pipefail
-          python -m pytest market_maker/tests -q -x --tb=short 2>&1 | tee pytest.log
+          python -m pytest market_maker/tests -q --tb=short 2>&1 | tee pytest.log
       - name: Show first failure in check annotations
         if: failure()
         run: |
