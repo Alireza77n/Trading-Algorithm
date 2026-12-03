@@ -7,9 +7,11 @@ on:
 jobs:
   python:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
           cache: pip
@@ -18,4 +20,12 @@ jobs:
       - name: Run tests without external credentials
         env:
           LOB_DISABLE_DOTENV: '1'
-        run: python -m pytest market_maker/tests -q
+        run: |
+          set -o pipefail
+          python -m pytest market_maker/tests -q -x --tb=short 2>&1 | tee pytest.log
+      - name: Show first failure in check annotations
+        if: failure()
+        run: |
+          if [ -f pytest.log ]; then
+            tail -n 60 pytest.log | tr '\n' ' ' | cut -c1-3500 | sed 's/^/::error::/'
+          fi
