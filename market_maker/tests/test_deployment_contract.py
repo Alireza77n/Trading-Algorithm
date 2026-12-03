@@ -492,7 +492,7 @@ def test_rendered_compose_model_enforces_the_complete_deployment_contract():
 
 def test_sarkhatti_is_never_referenced_by_deployment_artifacts():
     for path in (ROOT / "deploy").rglob("*"):
-        if path.is_file():
+        if path.is_file() and "__pycache__" not in path.parts:
             assert "sarkhatti" not in path.read_text().lower()
 
 
