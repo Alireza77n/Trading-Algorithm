@@ -403,12 +403,17 @@ def test_rendered_compose_model_enforces_the_complete_deployment_contract():
         "dashboard": [
             (ROOT / "runtime/results", "/app/runtime/results", True),
             (ROOT / "runtime/state", "/app/runtime/state", True),
+            (Path("/var/lib/market-maker-forward/results"), "/app/runtime/forward/results", True),
         ],
         "admin": [
             (ROOT / "runtime/state", "/app/runtime/state", True),
             (ROOT / "runtime/results", "/app/runtime/results", True),
             (ROOT / "runtime/backups", "/app/runtime/backups", True),
             (ROOT / "runtime/control", "/app/runtime/control", False),
+            (Path("/var/lib/market-maker-forward/control"), "/app/runtime/forward/control", False),
+            (Path("/var/lib/market-maker-forward/config"), "/app/runtime/forward/config", False),
+            (Path("/var/lib/market-maker-forward/locks"), "/app/runtime/forward/locks", True),
+            (Path("/var/lib/market-maker-forward/results"), "/app/runtime/forward/results", True),
         ],
     }
     for name, expected in expected_volumes.items():
@@ -420,10 +425,10 @@ def test_rendered_compose_model_enforces_the_complete_deployment_contract():
 
     limits = {
         "session-init": (0.25, 64, 64, "no", None, "10s", "5s", "2s"),
-        "btc-demo": (0.5, 128, 128, "unless-stopped", "30s", "30s", "10s", "20s"),
-        "usdt-demo": (0.5, 128, 128, "unless-stopped", "30s", "30s", "10s", "20s"),
-        "dashboard": (0.5, 192, 128, "unless-stopped", "20s", "30s", "10s", "20s"),
-        "admin": (0.5, 192, 128, "unless-stopped", "20s", "30s", "10s", "20s"),
+        "btc-demo": (0.5, 256, 128, "unless-stopped", "30s", "30s", "10s", "20s"),
+        "usdt-demo": (0.5, 256, 128, "unless-stopped", "30s", "30s", "10s", "20s"),
+        "dashboard": (0.5, 384, 128, "unless-stopped", "20s", "30s", "10s", "20s"),
+        "admin": (0.5, 384, 128, "unless-stopped", "20s", "30s", "10s", "20s"),
     }
     for name, values in limits.items():
         cpus, memory_mib, pids, restart, grace, interval, timeout, start_period = values
@@ -482,7 +487,7 @@ def test_rendered_compose_model_enforces_the_complete_deployment_contract():
         assert 'load_stack_session("/app/runtime/state/stack_session.json")' in health_test[5]
         assert 'SystemExit("worker lease is not held")' in health_test[5]
 
-    assert sum(limits[name][1] for name in SERVICES[1:]) == 640
+    assert sum(limits[name][1] for name in SERVICES[1:]) == 1280
 
 
 def test_sarkhatti_is_never_referenced_by_deployment_artifacts():
