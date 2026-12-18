@@ -7,9 +7,12 @@ This repository contains **only MM_algo1v2**: its standalone quote decision, set
 1. [Typeset pseudocode, every step explained, and the path from quote to order](PSEUDOCODE.md)
 2. [Mathematics, assumptions, proofs, numerical examples, and figures](MATHEMATICS.md)
    - [Adverse selection, penalty estimation and quote selection](MATHEMATICS.md#adverse-selection-and-the-one-leg-penalty)
-3. [PnL attribution — price movement, trading and fees](docs/algorithms/PNL_ATTRIBUTION.md)
+3. [Order fills, parameter estimation, mathematical proofs and quote optimization](docs/algorithms/FILL_PROBABILITY.md)
+4. [PnL attribution — price movement, trading and fees](docs/algorithms/PNL_ATTRIBUTION.md)
 
-All three documents and every figure they use are **in this repository**. No other branch is needed to understand or review this algorithm.
+All four documents and every figure they use are **in this repository**. No other branch is needed to understand or review this algorithm.
+
+Display equations are local SVGs so they remain readable without a browser math extension. The editable TeX is in the Markdown comment directly above each equation. See [the optional equation renderer](docs/render-equations.cjs) to regenerate them.
 
 ## Run the example and tests
 
