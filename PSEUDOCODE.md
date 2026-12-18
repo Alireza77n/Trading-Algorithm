@@ -22,7 +22,7 @@ The numbers below match the lines in the listing above. Each line has one short 
 9. **Handle high inventory.** Near the upper inventory limit, consider only a sell order that passes its checks.
 10. **Handle low inventory.** Near the lower limit, consider only a buy order that passes its checks.
 11. **Compare pairs.** Evaluate every remaining bid and ask combination.
-12. **Score each pair.** Reward two fills after fees and penalize the risk that only one side fills.
+12. **Score each pair.** Reward two fills after fees and apply the [adverse selection penalty](MATHEMATICS.md#adverse-selection-and-the-one-leg-penalty) to the probability of exactly one fill.
 13. **Pick the best valid pair.** Choose the highest score among pairs clearing both return and score thresholds.
 14. **Use a one-sided fallback.** If no pair qualifies, choose a passing single side or return no quote.
 15. **Avoid needless replacement.** Keep a recent old price on each side when it is close and still passes the checks.

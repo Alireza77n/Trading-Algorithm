@@ -6,6 +6,7 @@ This repository contains **only MM_algo1v2**: its standalone quote decision, set
 
 1. [Typeset pseudocode, every step explained, and the path from quote to order](PSEUDOCODE.md)
 2. [Mathematics, assumptions, proofs, numerical examples, and figures](MATHEMATICS.md)
+   - [Adverse selection, penalty estimation and quote selection](MATHEMATICS.md#adverse-selection-and-the-one-leg-penalty)
 3. [PnL attribution — price movement, trading and fees](docs/algorithms/PNL_ATTRIBUTION.md)
 
 All three documents and every figure they use are **in this repository**. No other branch is needed to understand or review this algorithm.

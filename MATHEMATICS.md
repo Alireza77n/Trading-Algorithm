@@ -6,6 +6,7 @@ This is the detailed companion to the [illustrated pseudocode and its short expl
 
 - [Step-by-step derivation and worked example](#step-by-step-derivation-and-worked-example)
 - [Formal model, results and proofs](#formal-model-results-and-proofs)
+- [Adverse selection and the one-leg penalty](#adverse-selection-and-the-one-leg-penalty)
 - [Exact procedure and edge cases](#exact-procedure-and-edge-cases)
 
 ---
@@ -460,6 +461,8 @@ probabilities $`p_b`$ and $`p_a`$ within one lifetime, a completed round trip ea
 *Proof.* The four outcomes have probabilities $`p_b p_a`$, $`p_b(1-p_a)`$, $`(1-p_b)p_a`$ and $`(1-p_b)(1-p_a)`$ and
 gains $`R`$, $`-\eta`$, $`-\eta`$ and $`0`$. ∎
 
+The [adverse selection chapter](#adverse-selection-and-the-one-leg-penalty) derives the conditional cost, the dependence correction and the effect of the penalty on the optimizer.
+
 **Proposition 4.4 (the volume ahead).** For an anchored bid, $`V`$ is the volume resting at prices at least as
 good as $`B`$, which price–time priority fills before our order. For a candidate below every level, $`V`$ is the
 volume of every level used. The ask likewise.
@@ -579,6 +582,370 @@ Defaults of the project (`config_mm_algo1v2.py`, `MMConfig`; the `usdt` profile 
 * Á. Cartea, S. Jaimungal, J. Penalva, *Algorithmic and High-Frequency Trading*, Cambridge University Press
   (2015).
 
+
+---
+
+## Adverse selection and the one-leg penalty
+
+A market maker chooses which prices to offer. Other traders influence when those offers execute. The distribution of future price changes conditional on a fill can therefore differ from the distribution before observing the fill. The relevant cost depends on both **how often** a quote leaves exposure and **how large** the adverse move is given that exposure.
+
+Throughout this chapter $`\alpha=\eta`$ denotes the same parameter as in [the formal pair model](#35-the-pairs). It is a nonnegative **return fraction**. The score is $`J`$, the joint fill probability is $`u`$, and the probability of exactly one fill is $`q`$. Keeping these quantities distinct matters for estimation and for interpreting the optimizer.
+
+[`Algo1Strategy`](mm_algo1v2.py) reads $`\alpha`$ from `adverse_selection_perc` through `_adverse_selection` and clips it at zero. The [default configuration](config_mm_algo1v2.py) sets it to zero. The strategy takes this parameter as given during quote selection. The statistical derivations below describe how to estimate and validate a penalty **outside** the strategy.
+
+### Information revealed by a fill
+
+Fix the information $`\mathcal F_t`$ available before quoting, a candidate $`z=(B,A)`$ and an execution policy. The policy specifies when orders become active, which executions count, and how amendments and cancellations work. All probabilities and expectations in this section condition on this information, candidate and policy. Write them as $`\Pr_t`$ and $`\mathbb E_t`$.
+
+Let $`D`$ denote a fill event with positive probability, $`I_D`$ its indicator, and $`Y`$ an integrable future price change defined on **all** opportunities over a common interval. The conditional law satisfies
+
+```math
+\Pr_t(Y\in dy\mid D)
+=\frac{\Pr_t(D\mid Y=y)}{\Pr_t(D)}\,\Pr_t(Y\in dy).
+```
+
+The likelihood ratio reweights the market distribution by the propensity to execute. The corresponding change in the mean is
+
+```math
+\begin{aligned}
+\mathbb E_t[Y\mid D]-\mathbb E_t[Y]
+&=\frac{\mathbb E_t[I_D Y]-\Pr_t(D)\mathbb E_t[Y]}{\Pr_t(D)}\\
+&=\frac{\operatorname{Cov}_t(I_D,Y)}{\Pr_t(D)}.
+\end{aligned}
+```
+
+For the maker's bid, negative covariance lowers the conditional value of the acquired unit. For the maker's ask, positive covariance increases the value of the unit surrendered. With $`s=+1`$ for a maker buy and $`s=-1`$ for a maker sell, the adverse component relative to the unconditional benchmark is
+
+```math
+\mathcal A_s(D)
+=-s\left(\mathbb E_t[Y\mid D]-\mathbb E_t[Y]\right).
+```
+
+A positive $`\mathcal A_s`$ means that the fill selects unfavorable moves relative to that benchmark. Zero unconditional drift does not imply zero conditional drift. Conversely, an unfavorable conditional drift alone cannot identify informed trading. A common trend, latency, inventory-dependent quoting and the execution policy can all affect which observations enter the sample. The information mechanism is developed in [Glosten and Milgrom, *Bid, Ask and Transaction Prices in a Specialist Market with Heterogeneously Informed Traders*](https://milgrom.people.stanford.edu/wp-content/uploads/1984/09/Bid-Ask-and-Transaction-Prices.pdf).
+
+### From execution value to a signed markout
+
+Let $`T`$ be the first relevant fill time, $`P_T`$ its price, $`M_T`$ the midpoint, $`h`$ the measurement horizon after the fill and $`c_T`$ the execution cost per unit. For one unit, the change in marked wealth relative to leaving the inventory unchanged is
+
+```math
+\begin{aligned}
+\Delta W_s(h)
+&=s(M_{T+h}-P_T)-c_T\\
+&=\underbrace{s(M_T-P_T)}_{\text{execution relative to midpoint}}
++\underbrace{s(M_{T+h}-M_T)}_{\text{movement after execution}}-c_T.
+\end{aligned}
+```
+
+The second term measures the price move borne by the new exposure. Normalize it by a positive midpoint to compare observations across price levels. Define the signed midpoint return $`m_h`$ and the corresponding loss $`L_h`$ by
+
+```math
+m_h=s\frac{M_{T+h}-M_T}{M_T},
+\qquad L_h=-m_h,
+\qquad
+\frac{\Delta W_s(h)}{M_T}
+=s\frac{M_T-P_T}{M_T}-L_h-\frac{c_T}{M_T}.
+```
+
+Both a falling midpoint after a buy and a rising midpoint after a sell give $`L_h>0`$. This convention uses the maker's side. The [SEC research discussion of signed midpoint changes](https://www.sec.gov/files/marketstructure/research/dera_wp_tick_size-market_quality.pdf#page=11) gives background on using price impact as a proxy for adverse selection. The simple return and horizon here define our own measurement convention.
+
+The random time $`T`$ exists only on filled observations. Thus a fill-time markout cannot simply be substituted for $`Y`$ in the preceding covariance identity. A comparison with unfilled opportunities needs a common measurement clock and an explicit benchmark. In particular, assigning a zero move to every unfilled quote changes the estimand.
+
+### Derivation of the pair objective
+
+Let $`X_b,X_a\in\{0,1\}`$ indicate whether the bid and ask fill within the same decision horizon $`\tau`$. Define
+
+```math
+p_b=\mathbb E_t[X_b],\qquad p_a=\mathbb E_t[X_a],
+\qquad u=\mathbb E_t[X_bX_a].
+```
+
+For the event $`O=\{X_b+X_a=1\}`$, the unmatched exposure indicator has three equivalent forms.
+
+```math
+\begin{aligned}
+I_O&=X_b(1-X_a)+(1-X_b)X_a\\
+&=|X_b-X_a|=(X_b-X_a)^2,\\
+q&=\mathbb E_t[I_O]=p_b+p_a-2u.
+\end{aligned}
+```
+
+The square identity uses binary fills. In particular $`q`$ measures the probability of imbalance, whereas $`p_b-p_a`$ measures its expected **direction**. Equal marginal probabilities can give zero expected direction and substantial unmatched exposure.
+
+Under the payoff convention of [Proposition 4.3](#4-results-and-proofs), a completed pair earns the quoted net return $`R`$, an unmatched fill incurs $`\alpha`$, and an unfilled pair earns zero. The random score $`G`$ and its expectation are
+
+```math
+\begin{aligned}
+R(B,A)&=(1-f)^2\frac{A}{B}-1,\\
+G&=R X_bX_a-\alpha I_O,\\
+J(u,\alpha)&=\mathbb E_t[G]=uR-q\alpha\\
+&=(R+2\alpha)u-\alpha(p_b+p_a).
+\end{aligned}
+```
+
+The multiplication by $`q`$ follows from conditional expectation. For $`q>0`$, define the untruncated conditional loss $`\mu_O=\mathbb E_t[L_h\mid O]`$. Interpret $`I_O L_h`$ as zero outside $`O`$. Then
+
+```math
+\mathbb E_t[I_O L_h]=q\mu_O.
+```
+
+A penalty already averaged across **all** attempts would include the event probability. Multiplying that quantity by $`q`$ again would count the probability twice. The code prices an unmatched outcome using a fixed nonnegative charge. Equality to the untruncated average markout cost requires the charge to equal $`\mu_O`$.
+
+The implementation of `pair_value` sets $`u=p_bp_a`$, yielding
+
+```math
+\boxed{J=p_bp_aR-\alpha\left[p_b(1-p_a)+(1-p_b)p_a\right]}.
+```
+
+This is an expected score under the assigned outcomes. A midpoint markout omits the initial execution edge and costs of an unmatched leg, and a binary pair payoff omits partial quantities and the timing of later exits. The score does not establish an identity with [realized PnL attribution](docs/algorithms/PNL_ATTRIBUTION.md).
+
+### Dependence and what the marginals identify
+
+With $`\gamma=\operatorname{Cov}_t(X_b,X_a)`$, the joint fill probability is $`u=p_bp_a+\gamma`$. At fixed $`R,\alpha`$ the exact score error from imposing independence is
+
+```math
+J(u,\alpha)-J(p_bp_a,\alpha)=(R+2\alpha)\gamma.
+```
+
+Nonnegativity of the four outcome probabilities implies the sharp bounds
+
+```math
+\begin{aligned}
+u_-&=\max(0,p_b+p_a-1)\le u\le\min(p_b,p_a)=u_+,\\
+|p_b-p_a|&\le q\le\min(p_b+p_a,\,2-p_b-p_a).
+\end{aligned}
+```
+
+Every $`u`$ in this interval defines valid masses $`u,p_b-u,p_a-u,1-p_b-p_a+u`$, which proves sharpness. Since $`J`$ is affine in $`u`$, its minimum and maximum occur at the endpoints. When $`R+2\alpha\ge0`$,
+
+```math
+J(u_-,\alpha)\le J(u,\alpha)\le J(u_+,\alpha).
+```
+
+Reverse the endpoints when the slope is negative. The lower bound tests whether the score clears its floor under every admissible dependence structure **for a fixed conditional charge**. The code uses the independence estimate. A change in execution policy can change both $`u`$ and the conditional loss distribution.
+
+
+### Estimating the conditional penalty
+
+Keep the fill horizon $`\tau`$ distinct from the markout horizon $`h`$. The former determines membership in $`O`$. The latter determines the endpoint of the return measured from the first qualifying fill. If $`T+h<t+\tau`$, the markout can be known before the eventual one-sided status is known. A training observation is usable only after both quantities have been determined.
+
+The following construction estimates a constant penalty for a specified population of submitted pairs. It is an offline calibration method. The strategy class has no markout estimator.
+
+For decision $`i`$, let $`D_i`$ indicate that both orders were submitted, $`O_i`$ indicate that only one side executed within the horizon, and $`V_i`$ indicate valid midpoint observations. Count the decision once, using its first fill on the executed side. Set
+
+```math
+W_i=D_i O_i V_i,\qquad
+N=\sum_i W_i,\qquad
+\widehat\mu=\frac{\sum_{i:W_i=1}L_{i,h}}{N},
+\qquad \widehat\alpha=[\widehat\mu]_+,
+\qquad [x]_+=\max(0,x).
+```
+
+When $`N=0`$, the sample does not identify a penalty. A fallback parameter must be declared separately. Missing midpoint observations can select a different population. Estimating the full conditional mean from complete records requires the missingness mechanism to preserve that mean or an explicit correction.
+
+**Why average before truncating?** For a square-integrable loss, the constant that minimizes conditional squared prediction error subject to nonnegativity satisfies
+
+```math
+\begin{aligned}
+\mathbb E[(L_h-a)^2\mid W=1]
+&=\operatorname{Var}(L_h\mid W=1)+(\mu-a)^2,\\
+\mu&=\mathbb E[L_h\mid W=1],\\
+\arg\min_{a\ge0}\mathbb E[(L_h-a)^2\mid W=1]&=[\mu]_+.
+\end{aligned}
+```
+
+The cross term vanishes by centering at $`\mu`$. Replacing conditional expectations with empirical averages gives $`\widehat\alpha`$. This proves optimality under squared prediction error alone. The constrained estimator gives no credit for a favorable mean. Convexity of the positive part implies
+
+```math
+\left[\mathbb E[L_h\mid W=1]\right]_+
+\le \mathbb E[[L_h]_+\mid W=1].
+```
+
+The right side discards favorable moves before averaging. It estimates downside alone. To see the role of frequency and severity separately, define $`\pi_-,\pi_+`$ as the conditional probabilities of negative and positive $`m_h`$, and $`d_-,d_+`$ as their conditional mean absolute magnitudes. Terms with zero mass contribute zero. Then
+
+```math
+\alpha_{\mathrm{net}}=[\pi_-d_- - \pi_+d_+]_+.
+```
+
+**Pooling the two sides.** For a qualifying pair, let $`\mu_b,\mu_a`$ denote the untruncated conditional mean losses for bid-only and ask-only fills. With complete observations and $`q>0`$, the law of total expectation gives
+
+```math
+\mu_O=\frac{(p_b-u)\mu_b+(p_a-u)\mu_a}{q}.
+```
+
+A pooled estimate depends on the mixture of sides. A constant fitted across states also depends on which quotes the training policy submitted. Writing $`Z`$ for market state and quote choice, the population mean over valid training observations is
+
+```math
+\mathbb E[L_h\mid W=1]
+=\int \mathbb E[L_h\mid W=1,Z=z]\,dP(z\mid W=1).
+```
+
+A change in quote placement, latency, queue priority, lifetime or amendment rules can alter either factor. The same qualification applies when transferring a coefficient fitted to submitted pairs to the strategy's single-order branch.
+
+**Observation weights.** If the aim is loss per unit of exposed notional, let $`w_i>0`$ be the chosen exposure weights. For the same eligible sample,
+
+```math
+\widehat\mu_w=\frac{\sum_{i:W_i=1}w_i L_{i,h}}{\sum_{i:W_i=1}w_i}.
+```
+
+Equal weighting estimates a typical qualifying decision. Notional weighting estimates the loss on a typical unit of exposed capital. In the population, the difference between the two raw means equals $`\operatorname{Cov}(w,L_h\mid W=1)/\mathbb E[w\mid W=1]`$. The weighting convention must match the quantity the score is meant to predict.
+
+### How the penalty controls quote selection
+
+Fix the book, inventory, candidate set, fee, fill probabilities and reference prices. The following results concern the selection stage before price retention. Write $`r`$ for the strict return bar and $`J_{\min}`$ for `ev_min`. For candidate $`k`$, define
+
+```math
+g_k=u_kR_k,\qquad q_k=p_{b,k}+p_{a,k}-2u_k,\qquad
+J_k(\alpha)=g_k-q_k\alpha.
+```
+
+The implementation uses $`u_k=p_{b,k}p_{a,k}`$. For any fixed nonnegative $`q_k`$ the marginal effect and finite change are exact.
+
+```math
+\frac{\partial J_k}{\partial\alpha}=-q_k,\qquad
+J_k(\alpha+\Delta)-J_k(\alpha)=-q_k\Delta.
+```
+
+The intercept is the expected spread contribution. The magnitude of the slope is the probability of unmatched exposure. Thus identical increases in the penalty change different candidate scores by different amounts.
+
+#### Eligibility and the required spread
+
+A pair must pass **both** $`R_k>r`$ and $`J_k>J_{\min}`$. For $`q_k>0`$, the second test is equivalent to
+
+```math
+\alpha<\alpha_k^{\mathrm{crit}}
+=\frac{u_k R_k-J_{\min}}{q_k}.
+```
+
+Equality fails. A nonpositive cutoff excludes every allowed penalty. If $`q_k=0`$, the score is independent of the penalty and the test reduces to $`u_kR_k>J_{\min}`$. If $`u_k=0`$, the score is $`-q_k\alpha`$ and cannot clear a nonnegative floor.
+
+For $`u_k>0`$ and $`0\le f<1`$, both requirements can instead be expressed as a strict bound on the quote ratio.
+
+```math
+\begin{aligned}
+R_k &> \max\left\{r,\frac{J_{\min}+q_k\alpha}{u_k}\right\},\\
+\frac{A_k}{B_k}
+&>\frac{1+\max\left\{r,(J_{\min}+q_k\alpha)/u_k\right\}}{(1-f)^2}.
+\end{aligned}
+```
+
+When the score constraint binds, the required net return rises at rate $`q_k/u_k`$ with respect to $`\alpha`$. A wider spread changes the fill probabilities too. These bounds compare fixed candidates and do not prescribe a mechanical price adjustment.
+
+#### Ranking, switching and rejection
+
+For two return-eligible candidates with $`q_i\ne q_j`$, their scores cross at
+
+```math
+\alpha_{ij}=\frac{g_i-g_j}{q_i-q_j},\qquad
+J_i-J_j=(q_i-q_j)(\alpha_{ij}-\alpha).
+```
+
+A crossing matters only if it lies in the feasible penalty domain, both scores pass and no other candidate dominates them. Equal slopes preserve the ranking of the intercepts. For equal passing scores the code prefers the smaller total distance, then the first encountered candidate.
+
+Let $`\mathcal K`$ be the finite set of pairs that pass the return bar. Introduce the floor as a comparison level and define
+
+```math
+V(\alpha)=\max\left(\{J_{\min}\}\cup
+\{g_k-q_k\alpha:k\in\mathcal K\}\right).
+```
+
+A pair is available precisely when $`V(\alpha)>J_{\min}`$. The floor is a decision threshold, not a payoff from abstaining. As the maximum of finitely many affine nonincreasing functions, $`V`$ is convex, continuous, piecewise linear and nonincreasing. Where a single pair is the unique maximizer above the floor, $`V'(\alpha)=-q_k`$.
+
+**Monotonicity of selected exposure.** Let $`\alpha_1<\alpha_2`$ and suppose pairs $`i,j`$ win at the respective penalties. Optimality at each penalty gives
+
+```math
+\begin{aligned}
+g_i-q_i\alpha_1&\ge g_j-q_j\alpha_1,\\
+g_j-q_j\alpha_2&\ge g_i-q_i\alpha_2.
+\end{aligned}
+```
+
+Adding cancels the intercepts and yields $`(q_i-q_j)(\alpha_2-\alpha_1)\ge0`$, hence $`q_j\le q_i`$. A higher penalty can only preserve or reduce the **modeled** one-sided probability of the winning pair in this fixed search. The proof does not order realized imbalances, quote distances or profits over a replay where earlier decisions change inventory and the future candidate set.
+
+#### Sensitivity to fill estimates
+
+Under independence the score can be expanded as
+
+```math
+J=(R+2\alpha)p_bp_a-\alpha(p_b+p_a).
+```
+
+Holding the other inputs fixed gives
+
+```math
+\begin{aligned}
+\partial_{p_b}J&=(R+2\alpha)p_a-\alpha,\\
+\partial_{p_a}J&=(R+2\alpha)p_b-\alpha,\\
+\partial_R J&=p_bp_a,\qquad \partial_\alpha J=-q.
+\end{aligned}
+```
+
+When $`R+2\alpha>0`$, increasing the bid fill probability improves the score exactly when $`p_a>\alpha/(R+2\alpha)`$. The opposite side must be sufficiently likely to execute. The symmetric result holds for the ask.
+
+For a differentiable parameter $`z`$ affecting the candidate, the total derivative is
+
+```math
+\frac{dJ}{dz}
+=p_bp_aR'
++\left[(R+2\alpha)p_a-\alpha\right]p_b'
++\left[(R+2\alpha)p_b-\alpha\right]p_a'
+-q\alpha'.
+```
+
+The last term vanishes for a fixed configured penalty. The derivative describes local trade-offs in a smooth relaxation. The implementation searches a discrete tick grid.
+
+
+### Single orders, retention and residual risk
+
+The [single-order branch](#36-one-side-alone) deliberately offers one side. There is no partner leg. With side $`s`$, execution probability $`p_s`$ and reference-based return $`R_s`$, `single_value` uses
+
+```math
+J_s=p_s(R_s-\alpha),\qquad \frac{\partial J_s}{\partial\alpha}=-p_s.
+```
+
+For $`p_s>0`$, acceptance requires $`R_s>r`$ and $`\alpha<R_s-J_{\min}/p_s`$. For $`p_s=0`$, the score equals zero and the strict floor still applies. A common configuration coefficient therefore influences both pair selection and inventory-reducing orders. Their conditional execution costs need not coincide.
+
+The strategy can try a single side when no pair passes and can restrict the search to one side near an inventory boundary. The pair monotonicity proof applies within a fixed pair search. It does not extend across these priority rules. [Hysteresis](#38-hysteresis) may also retain a previous price after selection without re-estimating its fill probability. The resulting quote is not necessarily the maximizer of a fresh score at the retained price.
+
+To see the remaining quantity risk, let $`Q_b,Q_a\in[0,1]`$ be the fractions filled on two legs of equal intended size. Then
+
+```math
+Q_{\mathrm{matched}}=\min(Q_b,Q_a),\qquad
+Q_{\mathrm{open}}=|Q_b-Q_a|=Q_b+Q_a-2Q_{\mathrm{matched}}.
+```
+
+For binary fills these reduce to $`X_bX_a`$ and $`I_O`$. Under partial fills, a positive residual can remain even when both sides execute. A quantity-aware research objective, under a common return normalization, would use
+
+```math
+\mathbb E_t\!\left[
+R Q_{\mathrm{matched}}
+-L_b(Q_b-Q_a)_+
+-L_a(Q_a-Q_b)_+
+\right],
+```
+
+where $`L_b,L_a`$ are per-unit losses on the respective residual exposures. This expression illustrates what the binary score omits. It is not implemented. The configured penalty neither forces an offsetting fill nor liquidates open inventory. Applying it again to the cash ledger would introduce an artificial charge.
+
+### Estimation error and decision stability
+
+Suppose a calibration supplies a nonnegative interval $`[\alpha_-,\alpha_+]`$ while the book, return and fill probabilities remain fixed. Let $`m_k(\alpha)=J_k(\alpha)-J_{\min}`$ be the margin over the score floor. Then
+
+```math
+m_k(\alpha_+)\le m_k(\alpha)\le m_k(\alpha_-).
+```
+
+A return-eligible pair passes throughout the interval if its lower score margin is strictly positive. It fails throughout if its upper score margin is nonpositive. Otherwise the estimated cost can change the decision. For a strict winner $`i`$ at $`\widehat\alpha`$, write $`\delta`$ for a bound on the absolute estimation error. The inequalities
+
+```math
+\begin{aligned}
+J_i(\widehat\alpha)-J_{\min}&>q_i\delta,\\
+J_i(\widehat\alpha)-J_j(\widehat\alpha)&>|q_i-q_j|\delta
+\quad\text{for every other return-eligible }j
+\end{aligned}
+```
+
+are sufficient for the winner to remain admissible and strictly preferred. This follows by bounding the absolute change in each affine difference. Small margins identify decisions sensitive to calibration error even when the average estimated loss changes little.
+
+**Validation.** Fit a penalty only on decisions whose fill windows and markouts have ended before the evaluation period. Preserve temporal order. Overlapping markouts and repeated fills can induce dependence, so estimate uncertainty over chronological blocks or sessions. Evaluate the joint fill and unmatched frequencies separately from conditional signed returns. Compare the resulting score margins, actual residual quantities, turnover, fees and realized trading results under the same execution policy. The purpose is to test both the probabilities and the cost assigned when exposure occurs.
 
 ---
 
